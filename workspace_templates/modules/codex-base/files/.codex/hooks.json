@@ -61,6 +61,18 @@
           }
         ]
       }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{TRADINGCODEX_HOOK_COMMAND_JSON_INNER}} subagent-stop",
+            "timeout": 30,
+            "statusMessage": "Recording TradingCodex analysis usage"
+          }
+        ]
+      }
     ]
   }
 }

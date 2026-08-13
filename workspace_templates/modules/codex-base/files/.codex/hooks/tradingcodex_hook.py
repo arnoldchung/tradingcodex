@@ -22,6 +22,10 @@ from tradingcodex_service.application.build_gateway import (  # noqa: E402
     revoke_build_turn_grants,
     validate_build_mcp_permission,
 )
+from tradingcodex_service.application.analysis_usage import (  # noqa: E402
+    bind_turn_usage_context,
+    record_turn_usage,
+)
 from tradingcodex_service.application.common import (  # noqa: E402
     atomic_write_text,
     safe_workspace_path,
@@ -97,6 +101,8 @@ def main() -> None:
         policy_gate(event, payload)
     elif event == "stop":
         revoke_stopped_order_grant(payload)
+    elif event == "subagent-stop":
+        record_stopped_turn_usage(payload)
 
 
 def read_payload(event: str) -> dict | None:
@@ -387,6 +393,11 @@ def handle_native_execution_prompt(payload: dict, prompt: str) -> None:
 
 
 def policy_gate(event: str, payload: dict) -> None:
+    if event == "pre-tool-use":
+        try:
+            bind_turn_usage_context(ROOT, payload)
+        except Exception:
+            append_hook_audit({"event": "analysis-turn-binding-record-failed", "redacted": True})
     tool_name = payload_tool_name(payload)
     if is_order_turn_grant_tool(tool_name):
         handle_order_turn_grant_tool(event, payload)
@@ -618,6 +629,7 @@ def sensitive_argument_key(key: str) -> bool:
 
 
 def revoke_stopped_order_grant(payload: dict) -> None:
+    record_stopped_turn_usage(payload)
     session_id = str(payload.get("session_id") or "").strip()
     if not session_id:
         return
@@ -640,6 +652,13 @@ def revoke_stopped_order_grant(payload: dict) -> None:
         return
     if workspace_revoked:
         append_hook_audit({"event": "workspace-grant-revoked", "count": workspace_revoked, "redacted": True})
+
+
+def record_stopped_turn_usage(payload: dict) -> None:
+    try:
+        record_turn_usage(ROOT, payload)
+    except Exception:
+        append_hook_audit({"event": "analysis-turn-usage-record-failed", "redacted": True})
 
 
 def payload_tool_name(payload: dict) -> str:

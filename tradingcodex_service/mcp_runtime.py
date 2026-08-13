@@ -3061,13 +3061,24 @@ def _canonical_analysis_artifact_binding(
     for supplied in _research_values("input_artifact_hashes", *sources):
         if supplied != hashes:
             raise ValueError("input_artifact_hashes are service-derived from input_artifact_ids")
-    return {
+    binding = {
         "workflow_run_id": workflow_run_id,
         "artifact_schema_version": 1,
         "input_artifact_ids": input_ids,
         "input_artifact_hashes": hashes,
         **lineage,
     }
+    artifact_type = str(
+        args.get("artifact_type")
+        or source.get("artifact_type")
+        or existing.get("artifact_type")
+        or ""
+    )
+    if artifact_type == "synthesis_report":
+        from tradingcodex_service.application.analysis_usage import aggregate_run_usage
+
+        binding["token_usage"] = aggregate_run_usage(workspace_root, workflow_run_id)
+    return binding
 
 
 def _analysis_run_artifact_lineage(run: dict[str, Any]) -> dict[str, Any]:

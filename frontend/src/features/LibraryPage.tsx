@@ -93,6 +93,7 @@ function ArtifactReader({ artifact, detail, loading, error }: { artifact: Artifa
   const invalidation = asStringList(data.invalidation_conditions);
   const updates = asStringList(data.update_triggers);
   const blocked = asStringList(data.blocked_actions);
+  const tokenUsage = asRecord(data.token_usage);
   const evidenceGroups = [
     ["Contrary evidence", contrary],
     ["Invalidation conditions", invalidation],
@@ -102,11 +103,31 @@ function ArtifactReader({ artifact, detail, loading, error }: { artifact: Artifa
     <header className="reader-header"><h2>{artifact.title}</h2>{artifact.summary && <p className="reader-summary">{artifact.summary}</p>}</header>
     {asText(data.next_action) && <div className="next-action"><span className="eyebrow">What to watch next</span><p>{asText(data.next_action)}</p></div>}
     {artifact.missingEvidence.length > 0 && <div className="evidence-gap"><h3>Missing evidence</h3><FieldList values={artifact.missingEvidence} /></div>}
+    {artifact.type === "synthesis_report" && Object.keys(tokenUsage).length > 0 && <TokenUsage usage={tokenUsage} />}
     {evidenceGroups.some(([, values]) => values.length) && <section className="reader-evidence"><SectionHeader eyebrow="Decision quality" title="Evidence posture" /><div className="evidence-grid">{evidenceGroups.filter(([, values]) => values.length).map(([label, values]) => <div key={label}><h3>{label}</h3><FieldList values={values} /></div>)}</div></section>}
     {error && <ErrorNotice>{error}</ErrorNotice>}
     {loading ? <LoadingState label="Loading the sanitized research report…" /> : html ? <section className="full-report"><div className="rendered-content" dangerouslySetInnerHTML={{ __html: html }} /></section> : <p className="muted">A full sanitized preview is not available for this artifact.</p>}
     {blocked.length > 0 && <details className="boundary-disclosure"><summary>Outside this analysis</summary><FieldList values={blocked} /></details>}
   </>;
+}
+
+function TokenUsage({ usage }: { usage: Record<string, unknown> }) {
+  const totals = asRecord(usage.totals);
+  const byRole = asRecord(usage.by_role);
+  const fields = [
+    ["Input", "input_tokens"],
+    ["Cached input", "cached_input_tokens"],
+    ["Output", "output_tokens"],
+    ["Reasoning", "reasoning_tokens"],
+    ["Total", "total_tokens"],
+  ] as const;
+  const value = (record: Record<string, unknown>, key: string) => {
+    const metric = asRecord(record[key]);
+    return metric.availability === "available" && typeof metric.value === "number"
+      ? metric.value.toLocaleString()
+      : "Unavailable";
+  };
+  return <section className="reader-evidence"><SectionHeader eyebrow="Run metadata" title="Token usage" /><dl className="reader-facts">{fields.map(([label, key]) => <div key={key}><dt>{label}</dt><dd>{value(totals, key)}</dd></div>)}</dl>{Object.keys(byRole).length > 0 && <div className="evidence-grid">{Object.entries(byRole).map(([role, raw]) => { const roleUsage = asRecord(raw); return <div key={role}><h3>{titleCase(role)}</h3><p>{fields.map(([label, key]) => `${label}: ${value(roleUsage, key)}`).join(" · ")}</p></div>; })}</div>}</section>;
 }
 
 function DatasetReader({ artifact, detail, loading, error }: { artifact: Artifact; detail: Record<string, unknown>; loading: boolean; error: string }) {

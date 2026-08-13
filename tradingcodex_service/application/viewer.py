@@ -13,6 +13,7 @@ from tradingcodex_service.application.agents import (
     list_optional_role_skills,
     read_strategy_skill_records,
 )
+from tradingcodex_service.application.analysis_usage import list_analysis_usage
 from tradingcodex_service.application.codex_capabilities import list_codex_capabilities
 from tradingcodex_service.application.calculations import get_calculation_run, search_calculations
 from tradingcodex_service.application.datasets import get_dataset_manifest, profile_dataset, search_datasets
@@ -45,6 +46,7 @@ def viewer_snapshot(root: Path | str) -> dict[str, Any]:
         "skills": _section(lambda: skill_catalog(root)),
         "agents": _section(lambda: _agent_catalog(root)),
         "activity": _section(lambda: _recent_activity(root)),
+        "analysis_usage": _section(lambda: list_analysis_usage(root)),
         "artifacts": _section(lambda: list_research_artifacts(root, {"limit": 100})["artifacts"]),
         "datasets": _section(lambda: search_datasets(root, {"limit": 100})["datasets"]),
         "calculations": _section(lambda: search_calculations(root, {"limit": 100})["calculations"]),

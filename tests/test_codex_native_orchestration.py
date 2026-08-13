@@ -12,6 +12,7 @@ import pytest
 from tradingcodex_cli.generator import bootstrap_workspace
 from tradingcodex_service.application.agents import AGENT_SPECS, EXPECTED_SUBAGENTS
 from tradingcodex_service.application.analysis_runs import begin_analysis_run, read_analysis_run
+from tradingcodex_service.application.analysis_usage import record_turn_usage
 from tradingcodex_service.application.runtime import ensure_workspace_manifest
 from tradingcodex_service.mcp_runtime import (
     RESEARCH_ARTIFACT_METADATA_FIELDS,
@@ -246,6 +247,14 @@ def test_authenticated_artifacts_bind_run_local_lineage(tmp_path: Path) -> None:
     ensure_workspace_manifest(tmp_path)
     run_id = "analysis-lineage"
     begin_analysis_run(tmp_path, "Analyze ACME facts.", run_id=run_id, apply_investor_context=False)
+    record_turn_usage(tmp_path, {
+        "workflow_run_id": run_id,
+        "turn_id": "role-turn",
+        "attempt_id": "role-attempt",
+        "role": "fundamental-analyst",
+        "status": "completed",
+        "usage": {"input_tokens": 12, "cached_input_tokens": 4, "output_tokens": 5, "reasoning_tokens": 2, "total_tokens": 19},
+    })
     producer = call_mcp_tool(
         tmp_path,
         "create_research_artifact",
@@ -307,6 +316,8 @@ def test_authenticated_artifacts_bind_run_local_lineage(tmp_path: Path) -> None:
     assert synthesis["status"] == "stored"
     assert stored["input_artifact_ids"] == ["acme-facts"]
     assert stored["input_artifact_hashes"] == {"acme-facts": producer["content_hash"]}
+    assert stored["token_usage"]["workflow_run_id"] == run_id
+    assert stored["token_usage"]["totals"]["total_tokens"]["value"] == 19
 
     with pytest.raises(ValueError, match="plan_hash, stage_id, or task_id"):
         call_mcp_tool(
@@ -328,7 +339,14 @@ def test_generated_hook_leaves_native_child_lifecycle_to_codex(workspace: Path) 
     hook = workspace / ".codex/hooks/tradingcodex_hook.py"
     source = hook.read_text(encoding="utf-8")
     hooks = json.loads((workspace / ".codex/hooks.json").read_text(encoding="utf-8"))["hooks"]
-    assert set(hooks) == {"SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "Stop"}
+    assert set(hooks) == {
+        "SessionStart",
+        "UserPromptSubmit",
+        "PreToolUse",
+        "PermissionRequest",
+        "Stop",
+        "SubagentStop",
+    }
     assert "analysis_prompt_context" not in source
     assert "tradingcodex-agentic-analysis" not in source
     assert "classify_starter_request" not in source

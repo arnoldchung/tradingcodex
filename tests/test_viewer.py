@@ -17,7 +17,7 @@ def test_viewer_snapshot_has_no_work_execution_state(tmp_path: Path) -> None:
     snapshot = viewer.viewer_snapshot(workspace)
 
     section_names = set(snapshot["sections"])
-    assert {"workspace", "skills", "artifacts", "datasets", "calculations"}.issubset(section_names)
+    assert {"workspace", "skills", "artifacts", "datasets", "calculations", "analysis_usage"}.issubset(section_names)
     assert section_names.isdisjoint({"runs", "workflow", "work"})
     assert snapshot["sections"]["workspace"]["ok"] is True
 

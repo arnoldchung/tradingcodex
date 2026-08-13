@@ -853,6 +853,19 @@ invalid repository content but cannot poison lookup or creation of an
 unrelated canonical artifact. An authenticated input is still ineligible for
 synthesis until its receipt-bound handoff state is `accepted`.
 
+At `Stop`, run-bound native Codex turns retain exact per-attempt usage from the
+matching turn's bounded `token_count` events for input, cached input, output,
+reasoning, and total tokens, grouped by role and `workflow_run_id`. The reader
+extracts only usage and role metadata; prompts, messages, tool payloads, and
+reasoning content are neither returned nor persisted.
+The attempt ledger is idempotent for a repeated terminal event while preserving
+distinct completed, aborted, and retried attempts. Aggregates never derive one
+token field from another: if Codex does not report a field for every included
+attempt, that aggregate is explicitly unavailable. Head Manager synthesis
+frontmatter includes the service-derived aggregate, and the read-only Viewer
+shows the same synthesis metadata without exposing raw prompts, reasoning, or
+tool payloads.
+
 Synthesis retains the service-derived Brain lineage and explains how the Brain
 materially affected inquiry or interpretation, any conflict with Strategy,
 current evidence, or Decision Memory, and the post-memory delta when memory was

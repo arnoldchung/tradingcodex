@@ -12,6 +12,8 @@ import pytest
 from packaging.version import Version
 
 from tradingcodex_cli.generator import bootstrap_workspace
+from tradingcodex_service.application.analysis_runs import begin_analysis_run
+from tradingcodex_service.application.analysis_usage import aggregate_run_usage
 from tradingcodex_service.version import TRADINGCODEX_VERSION
 
 
@@ -62,6 +64,62 @@ def test_native_workspace_work_does_not_need_build_grant(workspace: Path) -> Non
         "pre-tool-use",
         tool_payload("exec_command", {"cmd": "pytest -q tests/test_example.py"}),
     ) is None
+
+
+def test_stop_hook_records_exact_run_bound_usage_without_recounting(workspace: Path) -> None:
+    run_id = "analysis-hook-usage"
+    begin_analysis_run(workspace, "Measure this run.", run_id=run_id, apply_investor_context=False)
+    payload = tool_payload(
+        "mcp__tradingcodex__create_research_artifact",
+        {"workflow_run_id": run_id, "principal_id": "fundamental-analyst"},
+    )
+    assert run_hook(workspace, "pre-tool-use", payload) is None
+    stop = {
+        "session_id": "hook-session",
+        "turn_id": "hook-turn",
+        "attempt_id": "hook-attempt",
+        "status": "aborted",
+        "usage": {"input_tokens": 20, "cached_input_tokens": 5, "output_tokens": 4},
+    }
+    assert run_hook(workspace, "stop", stop) is None
+    assert run_hook(workspace, "stop", stop) is None
+
+    usage = aggregate_run_usage(workspace, run_id)
+    assert usage["turn_attempt_count"] == 1
+    assert usage["by_role"]["fundamental-analyst"]["input_tokens"]["value"] == 20
+    assert usage["totals"]["reasoning_tokens"]["availability"] == "unavailable"
+
+
+def test_subagent_stop_records_usage_without_running_stop_revocation(workspace: Path) -> None:
+    run_id = "analysis-subagent-hook-usage"
+    begin_analysis_run(workspace, "Measure this child run.", run_id=run_id, apply_investor_context=False)
+    payload = tool_payload(
+        "mcp__tradingcodex__create_research_artifact",
+        {"workflow_run_id": run_id, "principal_id": "fundamental-analyst"},
+    )
+    assert run_hook(workspace, "pre-tool-use", payload) is None
+    assert run_hook(
+        workspace,
+        "subagent-stop",
+        {
+            "session_id": "hook-session",
+            "turn_id": "hook-turn",
+            "attempt_id": "child-attempt",
+            "status": "completed",
+            "usage": {
+                "input_tokens": 12,
+                "cached_input_tokens": 3,
+                "output_tokens": 2,
+                "reasoning_output_tokens": 1,
+                "total_tokens": 14,
+            },
+        },
+    ) is None
+
+    usage = aggregate_run_usage(workspace, run_id)
+    assert usage["turn_attempt_count"] == 1
+    assert usage["by_role"]["fundamental-analyst"]["total_tokens"]["value"] == 14
+    assert not (workspace / ".tradingcodex/mainagent/order-turn-grants.json").exists()
 
 
 def test_explicit_build_turn_keeps_the_protected_service_proof_path(workspace: Path) -> None:
